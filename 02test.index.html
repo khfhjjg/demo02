@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>demo版</title>
+    <style>
+        body {
+            font-family: "Microsoft JhengHei", Arial, sans-serif;
+            margin: 0;
+            overflow: hidden;
+            touch-action: none;
+            background-color: #333;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            
+            /* 背景圖片 */
+            background-image: url('https://i.pinimg.com/1200x/ff/8c/e3/ff8ce35d379379b864304e50ac36d333.jpg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+        }
+        
+        /* 背景壓暗遮罩 */
+        #game-container::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.65);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        canvas {
+            background: transparent; 
+            box-shadow: none;
+            cursor: none;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* UI 介面 */
+        #hud {
+            position: absolute; top: 10px; width: 95%; display: flex; justify-content: space-between; pointer-events: none; z-index: 20;
+        }
+        .panel {
+            background: rgba(255, 255, 255, 0.95); padding: 10px 25px; border-radius: 10px; border-bottom: 5px solid #ccc;
+            font-weight: bold; font-size: 1.6rem; color: #37474f; box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+        #mission-panel { background: #fffde7; border-bottom: 5px solid #fbc02d; color: #e65100; }
+        
+        /* 彈出視窗 */
+        .modal {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: none;
+            flex-direction: column; justify-content: center; align-items: center;
+            z-index: 50; color: white; text-align: center;
+        }
+        .card {
+            background: white; color: #333; padding: 30px; border-radius: 20px; max-width: 600px; width: 90%;
+            border-top: 15px solid #0288d1; box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            animation: popIn 0.5s;
+        }
+        @keyframes popIn { from{transform:scale(0.8);opacity:0;} to{transform:scale(1);opacity:1;} }
+
+        h1 { margin: 0 0 10px 0; font-size: 2.2rem; color: #0288d1; }
+        .sub-text { font-size: 1.2rem; color: #666; margin-bottom: 20px; }
+
+        #shopping-list {
+            display: flex; justify-content: center; gap: 20px; margin: 20px 0; flex-wrap: wrap;
+            background: #f5f5f5; padding: 20px; border-radius: 15px; border: 2px dashed #999;
+        }
+        .list-item {
+            display: flex; flex-direction: column; align-items: center; width: 100px;
+        }
+        .list-item img {
+            width: 80px; height: 80px; object-fit: contain; margin-bottom: 5px;
+            filter: drop-shadow(2px 2px 2px rgba(0,0,0,0.2));
+        }
+        .list-item span { font-weight: bold; color: #444; font-size: 1.1rem; }
+
+        .level2-hint {
+            font-size: 1.8rem; color: #d84315; font-weight: bold; margin: 20px; border: 3px solid #ffab91; padding: 15px; border-radius: 10px; background: #fff3e0;
+        }
+        
+        .warning { color: #d32f2f; font-weight: bold; margin-bottom: 20px; font-size: 1.1rem; }
+        
+        button {
+            background: #0288d1; color: white; border: none; padding: 15px 50px; font-size: 2rem;
+            border-radius: 50px; cursor: pointer; box-shadow: 0 5px #01579b; transition: transform 0.1s;
+        }
+        button:active { transform: translateY(4px); box-shadow: 0 2px #01579b; }
+
+        .float-text {
+            position: absolute; font-weight: 900; font-size: 2.5rem; pointer-events: none;
+            text-shadow: 3px 3px 0 #fff, -2px -2px 0 #fff;
+            animation: floatUp 0.8s forwards; z-index: 5;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.5); opacity: 0; }
+            50% { transform: translateY(-30px) scale(1.2); opacity: 1; }
+            100% { transform: translateY(-80px) scale(1); opacity: 0; }
+        }
+
+        #loading {
+            position: absolute; top:0; left:0; width:100%; height:100%; background: #eceff1;
+            display: flex; justify-content: center; align-items: center; font-size: 2rem; color: #555; z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">正在準備食材圖片...</div>
+
+    <div id="game-container">
+        <div id="hud">
+            <div class="panel">🏆 分數: <span id="score-el">0</span></div>
+            <div class="panel" id="mission-panel">🎯 任務: <span id="mission-el">...</span></div>
+            <div class="panel">🔥 連擊: <span id="combo-el">0</span></div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="level1-intro" class="modal">
+            <div class="card">
+                <h1>第一關：記憶大考驗</h1>
+                <div class="sub-text">請記住這 3 樣東西：</div>
+                <div id="shopping-list"></div>
+                <div class="warning">⚠️ 遊戲開始後清單會消失！</div>
+                <div style="color: #666; font-size: 1.1rem; margin-top:10px;">(目標分數: 1000)</div>
+                <button onclick="startGame()">記住了，出發！</button>
+            </div>
+        </div>
+
+        <div id="level2-intro" class="modal">
+            <div class="card" style="border-top-color: #ff9800;">
+                <h1>第二關：營養知識王</h1>
+                <div class="sub-text">請幫我買這類的食物：</div>
+                <div class="level2-hint">🍠 五穀根莖類 🌽</div>
+                <div style="font-size:1.3rem; color:#555; margin-bottom:20px; font-weight:bold;">
+                    (提示：地瓜、玉米、馬鈴薯、南瓜...)
+                </div>
+                <div style="color: #666; font-size: 1.1rem;">(目標分數: 2000)</div>
+                <button onclick="startGame()">收到，開始買！</button>
+            </div>
+        </div>
+
+        <div id="end-screen" class="modal">
+            <div class="card" style="border-top-color: #43a047;">
+                <h1 id="end-title">🎉 關卡完成</h1>
+                <div class="sub-text">您的成績</div>
+                <div style="font-size: 3rem; color: #2e7d32; font-weight: bold; margin: 20px 0;">
+                    <span id="final-score">0</span> 分
+                </div>
+                <button id="next-btn" onclick="nextLevel()">下一關</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score-el');
+    const missionEl = document.getElementById('mission-el');
+    const comboEl = document.getElementById('combo-el');
+    const loadingDiv = document.getElementById('loading');
+    
+    const level1Intro = document.getElementById('level1-intro');
+    const level2Intro = document.getElementById('level2-intro');
+    const endScreen = document.getElementById('end-screen');
+    const shoppingListContainer = document.getElementById('shopping-list');
+    
+    function resize() {
+        canvas.width = Math.min(window.innerWidth, 1024);
+        canvas.height = Math.min(window.innerHeight, 768);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    /* ================= 設定區 ================= */
+    const cartImageUrl = "https://icons.iconarchive.com/icons/fasticon/shop-cart/256/shop-cart-icon.png"; 
+    const LEVEL1_GOAL = 1000;
+    const LEVEL2_GOAL = 2000;
+
+    const products = [
+        { name: "鮮乳", type: "protein", imageUrl: "https://png.pngtree.com/png-vector/20250116/ourmid/pngtree-fresh-milk-in-a-glass-bottle-png-image_15223696.png" },
+ { name: "起司", type: "protein", imageUrl: "https://cdn-icons-png.flaticon.com/128/9224/9224691.png" },
+ { name: "雞肉", type: "protein", imageUrl: "https://cdn-icons-png.flaticon.com/128/7312/7312808.png" },
+ { name: "紅蘿蔔", type: "vegetable", imageUrl: "https://cdn-icons-png.flaticon.com/128/4056/4056860.png" },
+{ name: "魚", type: "protein", imageUrl: "https://cdn-icons-png.flaticon.com/128/17437/17437438.png" },
+        { name: "雞蛋", type: "protein", imageUrl: "https://icons.iconarchive.com/icons/microsoft/fluentui-emoji-3d/256/Egg-3d-icon.png" },
+        { name: "蘋果", type: "fiber", imageUrl: "https://icons.iconarchive.com/icons/iconarchive/realistic-illustration-fruit/256/Apple-Red-Illustration-icon.png" },
+        { name: "高麗菜", type: "fiber", imageUrl: "https://icons.iconarchive.com/icons/fengsj/vegetables/128/Cabbage-icon.png" },
+        { name: "地瓜", type: "roots", imageUrl: "https://icons.iconarchive.com/icons/google/noto-emoji-food-drink/256/32406-roasted-sweet-potato-icon.png" }, 
+        { name: "玉米", type: "roots", imageUrl: "https://icons.iconarchive.com/icons/martin-berube/food/256/corn-icon.png" },
+        { name: "馬鈴薯", type: "roots", imageUrl: "https://icons.iconarchive.com/icons/google/noto-emoji-food-drink/256/32360-potato-icon.png" },
+        { name: "南瓜", type: "roots", imageUrl: "https://icons.iconarchive.com/icons/bingxueling/fruit-vegetables/256/pumpkin-icon.png" },
+        { name: "汽水", type: "junk", imageUrl: "https://icons.iconarchive.com/icons/musett/coca-cola/256/Coca-Cola-Smudge-icon.png" },
+        { name: "薯條", type: "junk", imageUrl: "https://icons.iconarchive.com/icons/iconshock/food/256/french-fries-icon.png" },
+        { name: "蛋糕", type: "junk", imageUrl: "https://icons.iconarchive.com/icons/miniartx/gifts-2/256/cake-icon.png" }
+    ];
+    /* ========================================== */
+
+    let currentLevel = 1;
+    let targetItems = [];
+    let score = 0;
+    let combo = 0;
+    let isRunning = false;
+    let frames = 0;
+    let items = [];
+    const loadedImages = {};
+    let cartImg = null;
+
+    let cart = {
+        x: canvas.width / 2,
+        y: canvas.height - 200,
+        width: 240,
+        height: 240
+    };
+
+    function preloadImages() {
+        let loadedCount = 0;
+        const total = products.length + 1;
+        
+        products.forEach(p => {
+            const img = new Image();
+            img.src = p.imageUrl;
+            img.onload = () => { loadedCount++; if(loadedCount === total) initLevel(1); };
+            img.onerror = () => { loadedCount++; if(loadedCount === total) initLevel(1); };
+            loadedImages[p.name] = img;
+        });
+
+        const cImg = new Image();
+        cImg.src = cartImageUrl;
+        cImg.onload = () => { cartImg = cImg; loadedCount++; if(loadedCount === total) initLevel(1); };
+        cImg.onerror = () => { loadedCount++; if(loadedCount === total) initLevel(1); };
+    }
+
+    function initLevel(level) {
+        currentLevel = level;
+        loadingDiv.style.display = 'none';
+        endScreen.style.display = 'none';
+        cart.x = canvas.width / 2;
+
+        if (level === 1) {
+            level1Intro.style.display = 'flex';
+            let shuffled = [...products].sort(() => 0.5 - Math.random());
+            targetItems = shuffled.slice(0, 3);
+            
+            shoppingListContainer.innerHTML = '';
+            targetItems.forEach(item => {
+                let div = document.createElement('div');
+                div.className = 'list-item';
+                div.innerHTML = `<img src="${item.imageUrl}"><span>${item.name}</span>`;
+                shoppingListContainer.appendChild(div);
+            });
+            missionEl.textContent = "請記住清單...";
+
+        } else if (level === 2) {
+            level2Intro.style.display = 'flex';
+            missionEl.textContent = "買五穀根莖類";
+        }
+    }
+
+    function startGame() {
+        level1Intro.style.display = 'none';
+        level2Intro.style.display = 'none';
+        if(currentLevel === 1) missionEl.textContent = "憑記憶買!";
+        if(currentLevel === 2) missionEl.textContent = "買五穀根莖類!";
+        score = 0; combo = 0; frames = 0; items = [];
+        updateScoreUI();
+        isRunning = true;
+        loop();
+    }
+
+    function checkLevelComplete() {
+        let goalScore = (currentLevel === 1) ? LEVEL1_GOAL : LEVEL2_GOAL;
+        if (score >= goalScore) {
+            isRunning = false;
+            document.getElementById('final-score').textContent = score;
+            if (currentLevel === 1) {
+                document.getElementById('end-title').textContent = "🎉 第一關通過！";
+                document.querySelector('#end-screen .sub-text').textContent = "記憶力真好！準備下一關";
+                document.getElementById('next-btn').textContent = "前往第二關";
+                document.getElementById('next-btn').onclick = () => initLevel(2);
+            } else {
+                document.getElementById('end-title').textContent = "🏆 遊戲全破！";
+                document.querySelector('#end-screen .sub-text').textContent = "你是營養採購大師！";
+                document.getElementById('next-btn').textContent = "重新開始";
+                document.getElementById('next-btn').onclick = () => location.reload();
+            }
+            endScreen.style.display = 'flex';
+        }
+    }
+    
+    function nextLevel() {
+        if(currentLevel === 1) initLevel(2);
+        else location.reload();
+    }
+
+    class Item {
+        constructor() {
+            this.size = 130; 
+            this.x = Math.random() * (canvas.width - this.size);
+            this.y = -this.size - 20;
+            
+            // ★★★ 修改點：速度變快且隨機 ★★★
+            // 基礎速度 4，加上隨機 0~5 的變化
+            // 速度範圍：4 ~ 9 (之前是 2~4)
+            this.speed = 4 + Math.random() * 5; 
+            
+            let p;
+            let isTarget = false;
+
+            if (currentLevel === 1) {
+                if (Math.random() < 0.5) {
+                    p = targetItems[Math.floor(Math.random() * targetItems.length)];
+                    isTarget = true;
+                } else {
+                    let distractions = products.filter(x => !targetItems.includes(x));
+                    p = distractions[Math.floor(Math.random() * distractions.length)];
+                    isTarget = false;
+                }
+            } else {
+                if (Math.random() < 0.5) {
+                    let roots = products.filter(x => x.type === 'roots');
+                    p = roots[Math.floor(Math.random() * roots.length)];
+                    isTarget = true;
+                } else {
+                    let others = products.filter(x => x.type !== 'roots');
+                    p = others[Math.floor(Math.random() * others.length)];
+                    isTarget = false;
+                }
+            }
+
+            this.name = p.name;
+            this.img = loadedImages[p.name];
+            this.isTarget = isTarget;
+            this.angle = (Math.random() - 0.5) * 0.2;
+        }
+
+        update() {
+            this.y += this.speed;
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x + this.size/2, this.y + this.size/2);
+            ctx.rotate(this.angle);
+            if (this.img && this.img.complete) {
+                // 使用濾鏡發光，不是圓圈
+                ctx.filter = `drop-shadow(0 0 10px rgba(255,255,255,1)) drop-shadow(0 0 20px rgba(255,255,255,0.8))`;
+                ctx.drawImage(this.img, -this.size/2, -this.size/2, this.size, this.size);
+            } else {
+                ctx.fillStyle = "#999";
+                ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+                ctx.fillStyle = "black";
+                ctx.fillText(this.name, 0, 0);
+            }
+            ctx.restore();
+        }
+    }
+
+    function drawCart(x, y) {
+        if (cartImg && cartImg.complete) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.filter = `drop-shadow(0 0 15px rgba(255,255,255,0.9))`;
+            ctx.drawImage(cartImg, 0, 0, cart.width, cart.height);
+            ctx.restore();
+        } else {
+            ctx.fillStyle = "blue";
+            ctx.fillRect(x, y, cart.width, cart.height);
+        }
+    }
+
+    function drawBackground() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function update() {
+        if (!isRunning) return;
+        frames++;
+        if (frames % 40 === 0) items.push(new Item());
+
+        for (let i = 0; i < items.length; i++) {
+            let item = items[i];
+            item.update();
+
+            // 碰撞判定
+            if (item.y + item.size/2 > cart.y + 20 && 
+                item.y + item.size/2 < cart.y + cart.height &&
+                item.x + item.size/2 > cart.x && 
+                item.x + item.size/2 < cart.x + cart.width) {
+                
+                if (item.isTarget) {
+                    combo++;
+                    let bonus = Math.floor(100 * (1 + combo * 0.1));
+                    score += bonus;
+                    showFloatText("⭕ OK! +" + bonus, item.x, item.y, "#2e7d32");
+                } else {
+                    combo = 0;
+                    score = Math.max(0, score - 50);
+                    showFloatText("❌ 錯了! -50", item.x, item.y, "#c62828");
+                }
+
+                updateScoreUI();
+                checkLevelComplete();
+
+                items.splice(i, 1);
+                i--;
+                continue;
+            }
+            if (item.y > canvas.height) { items.splice(i, 1); i--; }
+        }
+    }
+
+    function updateScoreUI() {
+        scoreEl.textContent = score;
+        comboEl.textContent = combo;
+        comboEl.style.color = combo > 2 ? "#d84315" : "#37474f";
+    }
+
+    function showFloatText(text, x, y, color) {
+        const el = document.createElement('div');
+        el.className = 'float-text'; el.textContent = text; el.style.color = color;
+        const rect = canvas.getBoundingClientRect();
+        el.style.left = (rect.left + x) + 'px'; el.style.top = (rect.top + y) + 'px';
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 800);
+    }
+
+    function draw() {
+        drawBackground();
+        drawCart(cart.x, cart.y);
+        items.forEach(item => item.draw());
+    }
+
+    function loop() {
+        if (isRunning) {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+    }
+
+    function moveCart(clientX) {
+        const rect = canvas.getBoundingClientRect();
+        let mouseX = clientX - rect.left;
+        cart.x = mouseX - cart.width / 2;
+        if (cart.x < 0) cart.x = 0;
+        if (cart.x > canvas.width - cart.width) cart.x = canvas.width - cart.width;
+    }
+
+    canvas.addEventListener('mousemove', e => { if(isRunning) moveCart(e.clientX); });
+    canvas.addEventListener('touchmove', e => { 
+        if(isRunning) { e.preventDefault(); moveCart(e.touches[0].clientX); } 
+    }, {passive: false});
+
+    preloadImages();
+
+</script>
+</body>
+</html>
